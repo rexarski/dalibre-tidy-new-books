@@ -1,0 +1,8 @@
+# dalibre-plugin run/dev 的数据和打出来的包
+.data/
+dist/
+*.dalibre-plugin
+node_modules/
+.DS_Store
+# personal author name matching
+my-author-names.txt

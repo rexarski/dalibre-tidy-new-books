@@ -1,0 +1,12 @@
+{
+  "name": "dalibre-tidy-new-books",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "npx --yes dalibre-plugin@latest check .",
+    "dev": "npx --yes dalibre-plugin@latest dev .",
+    "pack": "mkdir -p dist && npx --yes dalibre-plugin@latest pack . -o dist"
+  }
+}

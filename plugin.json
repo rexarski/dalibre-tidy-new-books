@@ -1,0 +1,80 @@
+{
+  "$schema": "./plugin.schema.json",
+  "id": "io.github.rexarski.tidy-new-books",
+  "name": "Tidy New Books 新书整理",
+  "version": "0.4.0",
+  "api": 1,
+  "dalibre": ">=0.4.0",
+  "description": "整理新书：统一作者名、清理简介和标题、去掉假日期、读 ISBN、补出版信息",
+  "author": "Rui Qiu",
+  "license": "MIT",
+  "main": "main.js",
+  "icon": "library",
+  "capabilities": {
+    "actions": [
+      {
+        "id": "recent",
+        "title": "整理新书…",
+        "icon": "sparkle",
+        "scope": "library"
+      },
+      {
+        "id": "chosen",
+        "title": "整理这些书…",
+        "icon": "sparkle",
+        "scope": "books",
+        "books": {
+          "min": 1
+        },
+        "files": true
+      }
+    ]
+  },
+  "permissions": {
+    "hosts": [
+      "neodb.social",
+      "www.goodreads.com",
+      "www.wikidata.org"
+    ],
+    "library": "read"
+  },
+  "settings": [
+    {
+      "key": "western",
+      "title": "西方作者的名字",
+      "type": "select",
+      "default": "en",
+      "options": [
+        {
+          "value": "en",
+          "title": "用英文名（乔治·奥威尔 → George Orwell）"
+        },
+        {
+          "value": "keep",
+          "title": "保留中文译名，只去掉国家括号"
+        }
+      ],
+      "description": "日韩和华人作者都保留汉字名。"
+    },
+    {
+      "key": "goodreads",
+      "title": "英文书也查 Goodreads",
+      "type": "toggle",
+      "default": "false",
+      "description": "Goodreads 没有公开接口，插件读的是网页，可能不符合它的使用条款，也可能随时失效。关着时英文书只查 NeoDB。"
+    },
+    {
+      "key": "namesFile",
+      "title": "作者名对照文件",
+      "type": "file",
+      "description": "文本文件，一行一个：中文名=English Name。优先于自带的对照表。"
+    },
+    {
+      "key": "names",
+      "title": "作者名对照（少量）",
+      "description": "用分号隔开，例如：石黑一雄=Kazuo Ishiguro; 韩江=韩江。优先于对照文件。",
+      "default": ""
+    }
+  ],
+  "homepage": "https://github.com/rexarski/dalibre-tidy-new-books"
+}
