@@ -8,7 +8,10 @@ import { parseOwn, spellings, tidyAuthors } from "../authors.js";
 import { inText, isbn13, readIsbn } from "../isbn.js";
 import * as L from "../lookup.js";
 import { NAMES, setOwn } from "../names.js";
+import { already, labelled, parseName, proper } from "../filename.js";
+import { pdfInfo } from "../pdfinfo.js";
 import { describe } from "../pick.js";
+import { tagger } from "../tags.js";
 import { cleanDesc, fakeDate, guessLang, tidyDesc, tidyTitle } from "../text.js";
 
 const A = "9787208061644", B = "9780141439518";
@@ -155,7 +158,7 @@ test("整个流程：挑选、设置、对照文件", async () => {
   globalThis.dalibre = {
     interactive: true, settings: { namesFile: file }, progress() {}, error: (kind, m) => Object.assign(new Error(m), { kind }),
     library: { async *books() { yield book; } },
-    async form(f) { forms.push(f); return forms.length === 1 ? { rules: ["authors", "title", "comments"] } : Object.fromEntries(f.fields.map((x) => [x.key, picked(x)])); },
+    async form(f) { forms.push(f); return forms.length === 1 ? { checks: ["authors", "title", "comments"] } : Object.fromEntries(f.fields.map((x) => [x.key, picked(x)])); },
   };
   const { run } = await import("../main.js");
   const go = () => { forms = []; return run("chosen", { books: [book], files: {} }); };
@@ -168,4 +171,64 @@ test("整个流程：挑选、设置、对照文件", async () => {
   dalibre.interactive = false; dalibre.settings = { western: "keep" };
   r = await go(); assert.equal(forms.length, 1); assert.deepEqual(r.changes[0].metadata.authors, ["甲·乙"]);
   dalibre.settings = { namesFile: join(dir, "没有") }; await assert.rejects(go(), { kind: "settings" });
+});
+
+test("文件名还原成书名和作者", () => {
+  const p = (t) => { const r = parseName(t); return r && [labelled(r.title, r), r.authors, r.year]; };
+  assert.deepEqual(p("Smith Jones IntroductionToTheTheoryOfLamps 2022"), ["Introduction to the Theory of Lamps", ["Smith", "Jones"], "2022"]);
+  assert.deepEqual(p("Smith etal LearningPyTorchWithR 2ed 2020"), ["Learning PyTorch with R (2nd ed.)", ["Smith"], "2020"]);
+  assert.deepEqual(p("Smith LampManual4 v1.0.2 2025"), ["Lamp Manual 4 (v1.0.2)", ["Smith"], "2025"]);
+  assert.deepEqual(p("ACME 2026LampRules Issue08 2024"), ["2026 Lamp Rules (Issue 8)", ["ACME"], "2024"]);
+  assert.deepEqual(p("张三 台灯之美 3ed 2020"), ["台灯之美 (3rd ed.)", ["张三"], "2020"]);
+  assert.deepEqual(p("张三 Hello台灯Python版 2023"), ["Hello台灯Python版", ["张三"], "2023"]);
+  assert.deepEqual(p("Deep Learning 2016"), ["Deep Learning", [], "2016"]);
+  assert.equal(p("Pride and Prejudice"), null);
+  assert.equal(labelled("Lamps, Second Edition", parseName("Smith LampsAndLight 2ed 2020")), "Lamps, Second Edition");
+});
+
+test("正式书名只取对得上的那段", () => {
+  assert.equal(proper("Hands on Lamps", "Hands-On Lamps: A Practical Guide"), "Hands-On Lamps");
+  assert.equal(proper("Lamps the Definitive Guide", "Lamps: The Definitive Guide"), "Lamps: The Definitive Guide");
+  assert.equal(proper("Hands on Lamps", "lampcover-final"), "");
+});
+
+test("查重", () => {
+  const lib = [
+    { id: 1, title: "Learning Lamps", authors: ["Ann Smith"], formats: ["PDF"], size: 900000 },
+    { id: 2, title: "Learning Lamps, Second Edition", authors: ["Ann Smith"], formats: ["EPUB"], size: 800000 },
+  ];
+  const at = (title, size, id = 9) => { const r = already({ id, title, authors: ["Unknown"], formats: ["PDF"], size }, parseName(title), lib); return r && [r.book.id, r.same]; };
+  assert.deepEqual(at("Smith LearningLamps 2016", 900000), [1, true]);
+  assert.deepEqual(at("Smith LearningLamps 2016", 5), [1, false]);
+  assert.deepEqual(at("Smith LearningLamps 2ed 2020", 5), [2, false]);
+  assert.equal(at("Brown LearningLamps 2016", 5), null, "作者不同");
+  assert.equal(at("Smith LearningLamps 2016", 900000, 1), null, "只提示后加的那本");
+});
+
+test("PDF 自带的书名和作者", () => {
+  const pdf = (info) => new Uint8Array(Buffer.from(`%PDF-1.4\n5 0 obj\n<<${info}>>\nendobj\ntrailer <</Info 5 0 R>>`, "latin1"));
+  assert.deepEqual(pdfInfo(pdf("/Title (Lamps \\(2nd\\)) /Author (Smith, Ann; Bob Jones)")), { title: "Lamps (2nd)", author: "Smith, Ann; Bob Jones" });
+  assert.deepEqual(pdfInfo(pdf("/Title <FEFF53F0706F> /Creator (x)")), { title: "台灯", author: "" });
+  assert.deepEqual(pdfInfo(pdf("")), { title: "", author: "" });
+});
+
+test("拖进来的 PDF：查重、还原、联网补缺", async () => {
+  neo["Lighthouse Winter"] = [item("Lighthouse Winter", "Jane Éxample", "\u200e Example Press", 2022, B, "Two sisters inherit a lighthouse and slowly learn why their grandmother never spoke of the winter of 1932.")];
+  const raw = { authors: ["Unknown"], tags: [], identifiers: {}, languages: [], formats: ["PDF"], comments: "" };
+  const lib = [{ ...raw, id: 1, title: "Learning Lamps", authors: ["Ann Smith"], size: 900000 }, { ...raw, id: 2, title: "Smith LearningLamps 2016", size: 900000 }, { ...raw, id: 3, title: "Example LighthouseWinter 2022", size: 70000 }];
+  globalThis.dalibre = { interactive: false, settings: {}, progress() {}, error: (kind, m) => Object.assign(new Error(m), { kind }), library: { async *books() { yield* lib; } }, async form(f) { return Object.fromEntries(f.fields.map((x) => [x.key, x.value])); } };
+  const { run } = await import("../main.js");
+  const r = await run("chosen", { books: lib.slice(1), files: {} });
+  assert.deepEqual(r.groups[0].books.map((b) => b.id), [2]); assert.equal(r.changes.length, 1);
+  const m = r.changes[0].metadata;
+  assert.equal(m.title, "Lighthouse Winter"); assert.deepEqual(m.authors, ["Jane Éxample"]); assert.equal(m.publisher, "Example Press"); assert.equal(m.pubdate, "2022-05");
+});
+
+test("标签照相似的书推荐", () => {
+  const lib = [];
+  for (let i = 0; i < 15; i++) lib.push({ id: i, title: `Lamp Wiring ${"abcdefghijklmno"[i]}`, authors: [], tags: i < 5 ? ["Lamps", "Read"] : ["Lamps"], comments: "wiring sockets bulbs" }, { id: 100 + i, title: `Bread Baking ${"abcdefghijklmno"[i]}`, authors: [], tags: ["Food"], comments: "flour yeast ovens" });
+  const f = tagger(lib, new Set(["read"]));
+  assert.deepEqual(f({ id: 999, title: "Wiring Bulbs", authors: [], comments: "" }), ["Lamps"]);
+  assert.deepEqual(f({ id: 999, title: "Quantum Chromodynamics", authors: [], comments: "" }), []);
+  assert.deepEqual(tagger(lib.slice(0, 5), new Set())({ id: 9, title: "Wiring", authors: [] }), []);
 });

@@ -28,7 +28,9 @@ async function get(url) {
 }
 
 const head = (t) => t.split(/[:：(（【\[;；]/)[0].trim();
-const last = (a) => key((a || "").split(/\s+/).pop() || "");
+/** 重音不计：Gullí 和 Gulli 是同一个人。 */
+const fold = (s) => key((s || "").normalize("NFD").replace(/\p{M}/gu, ""));
+const last = (a) => fold((a || "").split(/\s+/).pop() || "");
 const isbnOf = (b) => isbn13(b.identifiers?.isbn || b.identifiers?.isbn13 || "");
 const VOLUME = /^(\d|[ivx]+$|[上中下]|[一二三四五六七八九十]$|第)/;     // 后面跟着卷号的是另一本
 const sameTitle = (a, b) => {
@@ -36,7 +38,7 @@ const sameTitle = (a, b) => {
   return !!x && (x === y || (x.length >= 4 && y.startsWith(x) && !VOLUME.test(y.slice(x.length))));
 };
 /** 出版社栏有时是 "理想国 | 台海出版社"：取真正的出版社。 */
-const house = (s) => { const p = (s || "").split(/\s*[丨|/]\s*/).filter(Boolean); return p.filter((x) => /出版/.test(x)).pop() || p.pop() || ""; };
+const house = (s) => { const p = (s || "").replace(/[\u200e\u200f"“”]/g, "").trim().split(/\s*[丨|/]\s*/).filter(Boolean); return p.filter((x) => /出版/.test(x)).pop() || p.pop() || ""; };
 /** 已经改成英文名的作者，按对照表找回中文译名，才能跟中文书目核对。 */
 const zhNames = (names) => { const ks = new Set(names.map(key)); return Object.entries(nameTable()).filter(([, v]) => ks.has(key(v))).map(([k]) => k); };
 const loose = (a, b) => { const x = key(a || ""), y = key(b || ""); return !!x && !!y && (x.includes(y) || y.includes(x)); };
@@ -60,11 +62,11 @@ async function neodb(book, names) {
   const byIsbn = items.length > 0;
   if (!byIsbn) items = await ask(head(book.title));
   const list = items.map((it) => ({
-    src: "NeoDB", title: it.title || it.display_title || "", author: (it.author || []).join(" "),
+    src: "NeoDB", title: it.title || it.display_title || "", author: (it.author || []).join(" "), authors: it.author || [],
     publisher: house(it.pub_house),
     date: it.pub_year ? `${it.pub_year}${it.pub_month ? "-" + String(it.pub_month).padStart(2, "0") : ""}` : "",
     isbn: it.isbn || "", desc: it.description || "",
-  })).filter((c) => isbn && isbn13(c.isbn) === isbn || (sameTitle(book.title, c.title) && names.some((n) => { const k = key(n); return k.length > 1 && key(c.author).includes(k.length > 4 && CJK.test(n) ? k.slice(-3) : k); })));
+  })).filter((c) => isbn && isbn13(c.isbn) === isbn || (sameTitle(book.title, c.title) && names.some((n) => { const k = fold(n); return k.length > 1 && fold(c.author).includes(k.length > 4 && CJK.test(n) ? k.slice(-3) : k); })));
   return list.sort((a, b) => rank(book, b) - rank(book, a))[0] || null;
 }
 
@@ -75,7 +77,7 @@ async function goodreads(book) {
   let list = isbn ? await ac(isbn) : [];
   const byIsbn = list.length > 0;
   if (!byIsbn) {
-    list = (await ac(head(book.title))).filter((x) => !JUNK.test(x.title || "") && au && key(x.author?.name || "").includes(au) && sameTitle(book.title, x.bookTitleBare || x.title));
+    list = (await ac(head(book.title))).filter((x) => !JUNK.test(x.title || "") && au && fold(x.author?.name).includes(au) && sameTitle(book.title, x.bookTitleBare || x.title));
     list.sort((a, b) => (b.ratingsCount || 0) - (a.ratingsCount || 0));
   }
   if (!list.length) return null;
@@ -87,7 +89,7 @@ async function goodreads(book) {
   if (!b) return null;
   const d = b.details;
   return {
-    src: "Goodreads", title: b.titleComplete || b.title, author: list[0].author?.name || "", publisher: d.publisher || "",
+    src: "Goodreads", title: b.titleComplete || b.title, author: list[0].author?.name || "", authors: [], publisher: d.publisher || "",
     date: d.publicationTime ? new Date(d.publicationTime).toISOString().slice(0, 10) : "", isbn: d.isbn13 || d.isbn || "",
     desc: unesc(b['description({"stripped":true})'] || b.description || ""),
   };
@@ -101,8 +103,8 @@ function sameBook(book, names, c) {
   const p = parts(head(book.title));
   // 有些书名开头是丛书名（Make: …），所以整个书名也比一次
   const share = Math.max(...[head(c.title), c.title].map((t) => { const q = parts(t); return [...p].filter((w) => q.has(w)).length / Math.max(1, Math.min(p.size, q.size)); }));
-  const by = key(c.author);
-  const author = [...names, ...zhNames(names)].some((n) => { const k = CJK.test(n) ? key(n) : last(n); return k.length > 1 && by.includes(k); });
+  const by = fold(c.author);
+  const author = [...names, ...zhNames(names)].some((n) => { const k = CJK.test(n) ? fold(n) : last(n); return k.length > 1 && by.includes(k); });
   return share >= (author ? 0.3 : 0.6);
 }
 
@@ -111,7 +113,7 @@ const SET = /全集|作品集|套装|套裝|系列|[二三四五六七八九十]
 /**
  * 只补缺的。没有 ISBN 时，出版社和日期必须跟已有的那一项对得上才补。
  * @param {{ fromFile?: boolean, useGoodreads?: boolean }} [o] fromFile: ISBN 是刚从书里读到的，还没核实
- * @returns {Promise<{ metadata: any, note: string, wrong?: boolean } | null>} wrong: 这个 ISBN 是别的书的
+ * @returns {Promise<{ metadata: any, note: string, wrong?: boolean, title?: string, authors?: string[] } | null>} wrong: 这个 ISBN 是别的书的；title、authors: 查到的那本的
  */
 export async function fill(book, names, need, { fromFile = false, useGoodreads = false } = {}) {
   const zh = CJK.test(book.title), isbn = isbnOf(book);
@@ -145,7 +147,8 @@ export async function fill(book, names, need, { fromFile = false, useGoodreads =
       if (exact && book.publisher && c.publisher && !pub && book.pubdate && c.date && Math.abs(book.pubdate.slice(0, 4) - c.date.slice(0, 4)) > 1) notes.push(`按 ISBN 查到的是 ${c.publisher} ${c.date.slice(0, 4)} 年版，跟现在写的不一样`);
     } else if ((need.has("publisher") && c.publisher) || (need.has("pubdate") && c.date)) notes.push(`${c.src} 上是另一版（${[c.publisher, c.date].filter(Boolean).join(" ")}），没填`);
   }
-  return { metadata: md, note: [...new Set(notes)].join("；") };
+  const c = hit || found[0];
+  return { metadata: md, note: [...new Set(notes)].join("；"), title: c?.title || "", authors: found.find((f) => f.authors.length)?.authors || [] };
 }
 
 const PERSON = /\b(writer|author|novelist|poet|journalist|essayist|playwright|philosopher|historian|scientist|economist|psychologist|biochemist|physicist|biologist|anthropologist|sociologist|professor|critic|director|artist|illustrator|photographer|actor|chef|barista|entrepreneur|politician|mathematician|linguist|translator|screenwriter|musician|cartoonist|neuroscientist|physician|theologian|activist|academic|scholar|researcher|engineer|lawyer|diplomat|born \d|b\. ?\d{4}|\d{4}\s?[–-])/i;

@@ -14,7 +14,7 @@ A [Dalibre](https://github.com/djyde/dalibre) plugin that tidies the metadata of
 
 ### 用法
 
-- **选中书 › 插件 › 整理这些书…**：只看选中的。只有这个入口能读书里的 ISBN，推荐用它。
+- **选中书 › 插件 › 整理这些书…**：只看选中的。只有这个入口能读书的文件（ISBN、PDF 自带的书名和作者），推荐用它。
 - **工具 › 整理新书…**：看最近 7 / 30 / 90 天加的书，或全部。
 
 查完先列出每本书的每处改动，不要的取消勾选。简介会写明删掉了哪几句。选好后 Dalibre 再让你确认一次（那个窗口里的简介只显示前 80 个字符，是 Dalibre 的限制）。
@@ -22,12 +22,15 @@ A [Dalibre](https://github.com/djyde/dalibre) plugin that tidies the metadata of
 | 规则 | 做什么 |
 |---|---|
 | 作者名 | 去掉国家括号和“著/译/编”，拆开挤在一起的多个人，统一写法 |
-| 标题 | 去掉 (Z-Library)、.epub 和尾巴上的宣传语 |
+| 标题 | 去掉 (Z-Library)、.epub 和尾巴上的宣传语；作者是 Unknown 时，把 `Reis Housley FundamentalsOfDataEngineering 2022` 这种文件名还原成书名、作者和年份 |
 | 简介 | 去掉 HTML、广告、推荐语 |
 | 日期 | 清掉 0101 年这种假日期 |
 | 语言 | 没填的按内容判断 |
 | ISBN | 没有的从书里读（EPUB、KEPUB、MOBI、AZW3、PDF），再上网核对是不是这本书 |
+| 标签 | 没打的，照书库里最像的 10 本推荐，只用你已有的标签；拿不准就不推荐 |
 | 联网补缺 | 缺简介、出版社、日期时去查；英文作者名查 Wikidata |
+
+**先查重。** 跟库里已有的书文件大小一模一样的单独列出，不再整理；书名、作者相同但版本或格式不同的也会提示。插件不删书，要删请自己选中删除。
 
 拿不准的会注明原因：ISBN 对不上或像是套装的不填；网上查不到的 ISBN 注明没核对过。扫描版 PDF、加密 PDF 和少数 Kindle 格式读不了 ISBN。
 
@@ -37,6 +40,7 @@ A [Dalibre](https://github.com/djyde/dalibre) plugin that tidies the metadata of
 - **英文书也查 Goodreads**：默认关。Goodreads 没有公开接口，插件读的是网页，可能不符合它的使用条款，也可能随时失效。
 - **作者名对照文件**：文本文件，一行一个 `中文名=English Name`，`#` 开头的是说明。
 - **作者名对照（少量）**：直接填，用分号隔开，优先于文件。
+- **不推荐的标签**：表示读没读过之类的标签，默认有 Read、已读等。
 
 英文作者名依次看：自己的对照 → 自带对照表 → 书里括号中的原名 → Wikidata。都没有就保留原样并注明。
 
@@ -55,10 +59,12 @@ Suggests cleanups for newly added books, and writes only what you keep.
 **What it does**
 
 - Authors: drops country brackets and role words such as 著 and 译, splits several people in one field, and uses one spelling per person.
-- Titles: drops `(Z-Library)`, file extensions and trailing slogans.
+- Titles: drops `(Z-Library)`, file extensions and trailing slogans. When the author is Unknown, turns file names such as `Reis Housley FundamentalsOfDataEngineering 2022` into a title, authors and a year.
+- Duplicates: lists new books whose file is the same size as one already in the library, and other editions or formats of books you have. It never deletes anything.
 - Descriptions: drops HTML, ads and blurbs, and shows exactly which sentences go.
 - Dates and languages: clears placeholder dates such as year 0101, and guesses a missing language.
 - ISBN: reads it from EPUB, KEPUB, MOBI, AZW3 and PDF files, then checks online that it belongs to that book.
+- Tags: for untagged books, suggests tags you already use, from the ten most similar books in your library.
 - Missing descriptions, publishers and dates: looks them up on NeoDB.
 
 **Settings:** English or translated Chinese names for Western authors; a text file of your own name pairs; and Goodreads lookups, off by default because Goodreads has no public API and reading its pages may go against its terms.

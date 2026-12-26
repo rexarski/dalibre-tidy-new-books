@@ -2,7 +2,7 @@
 import { CJK } from "./authors.js";
 import { plain } from "./text.js";
 
-const NAMES = { title: "标题", authors: "作者", publisher: "出版社", pubdate: "日期", languages: "语言", identifiers: "ISBN", comments: "简介" };
+const NAMES = { title: "标题", authors: "作者", publisher: "出版社", pubdate: "日期", languages: "语言", identifiers: "ISBN", comments: "简介", tags: "标签" };
 const flat = (s) => s.replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
 const show = (v) => (Array.isArray(v) ? v.join("、") : v && typeof v === "object" ? v.isbn || "" : String(v || "")) || "（空）";
 

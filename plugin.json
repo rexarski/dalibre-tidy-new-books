@@ -2,7 +2,7 @@
   "$schema": "./plugin.schema.json",
   "id": "io.github.rexarski.tidy-new-books",
   "name": "Tidy New Books 新书整理",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "api": 1,
   "dalibre": ">=0.4.0",
   "description": "整理新书：统一作者名、清理简介和标题、去掉假日期、读 ISBN、补出版信息",
@@ -74,6 +74,12 @@
       "title": "作者名对照（少量）",
       "description": "用分号隔开，例如：石黑一雄=Kazuo Ishiguro; 韩江=韩江。优先于对照文件。",
       "default": ""
+    },
+    {
+      "key": "skipTags",
+      "title": "不推荐的标签",
+      "description": "用分号隔开。表示读没读过之类的标签，不该照着别的书打。",
+      "default": "Read; To Read; Reading; 已读; 想读; 在读"
     }
   ],
   "homepage": "https://github.com/rexarski/dalibre-tidy-new-books"
